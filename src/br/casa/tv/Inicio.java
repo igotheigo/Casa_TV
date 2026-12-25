@@ -44,7 +44,7 @@ public final class Inicio extends Activity {
     private final Map<String, Integer> qual = new HashMap<String, Integer>();
     private LruCache<String, Bitmap> artes;
     private boolean naTela, parou, simples, okLongo;
-    private int pedido;
+    private int pedido, apertada;
     private long vitrineLida;
 
     // ---------- vida ----------
@@ -68,6 +68,9 @@ public final class Inicio extends Activity {
         palco.aoMedir = new Runnable() { @Override public void run() { carregarApps(true); } };
         ajustesNoPalco();
         setContentView(palco);
+        esta = this;
+        getWindow().setBackgroundDrawable(null);                              // o Palco ja cobre tudo; menos uma pintura da tela inteira
+        verAviso();
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_PACKAGE_ADDED); f.addAction(Intent.ACTION_PACKAGE_REMOVED); f.addAction(Intent.ACTION_PACKAGE_CHANGED);
         f.addDataScheme("package");
@@ -86,6 +89,7 @@ public final class Inicio extends Activity {
         medir.run();
         fundo.removeCallbacks(rede); fundo.post(rede);
         if (agora - vitrineLida > 60000) { vitrineLida = agora; fundo.postDelayed(lerVitrine, 300); }
+        if (Math.abs(agora - prefs.p.getLong("versaoVista", 0)) > Atualiza.DE_QUANTO_EM_QUANTO) fundo.postDelayed(olharVersao, 5000);
         mostrarAtual(false);
     }
 
@@ -94,7 +98,7 @@ public final class Inicio extends Activity {
         if (simples) return;
         naTela = false;
         ui.removeCallbacks(medir);
-        fundo.removeCallbacks(rede);
+        fundo.removeCallbacks(rede); fundo.removeCallbacks(olharVersao);
     }
 
     @Override protected void onStop() {
@@ -111,6 +115,7 @@ public final class Inicio extends Activity {
 
     @Override protected void onDestroy() {
         super.onDestroy();
+        if (esta == this) esta = null;
         if (simples) return;
         unregisterReceiver(mudouApp); unregisterReceiver(tique);
         ui.removeCallbacksAndMessages(null);
@@ -155,6 +160,9 @@ public final class Inicio extends Activity {
             if (naTela) fundo.postDelayed(this, 45000);
         }
     };
+    private static Inicio esta;
+    /** O descanso de tela chama a cada minuto: o app que ficou pausado atras dele tambem tem hora para fechar. */
+    static void olharApps() { if (esta != null && !esta.simples) esta.limpeza.run(); }
     /** Roda tambem com outro app na frente, mas so enquanto ha app esperando para ser fechado. */
     private final Runnable limpeza = new Runnable() {
         @Override public void run() {
@@ -167,6 +175,39 @@ public final class Inicio extends Activity {
             if (naTela) mudarEstado();
         }
     };
+
+    // ---------- versao nova ----------
+    private final Runnable olharVersao = new Runnable() {
+        @Override public void run() { if (Atualiza.olhar(Inicio.this, prefs)) ui.post(new Runnable() { @Override public void run() { verAviso(); } }); }
+    };
+    private void verAviso() {
+        Atualiza a = Atualiza.vista(this, prefs);
+        palco.aviso = a == null ? null : "Casa " + a.nome + " dispon\u00edvel em Personalizar";
+        mudarEstado(); palco.invalidate();
+    }
+    private void atualizar(Atualiza a) {
+        palco.fechar();
+        diz("Baixando a Casa " + a.nome + ". A tela pisca e volta.");
+        Atualiza.instalar(this, prefs, new Atualiza.Fim() { @Override public void fim(String recado) { diz(recado); } });
+    }
+    private void procurarVersao() {
+        palco.fechar();
+        diz("Procurando vers\u00e3o nova\u2026");
+        fundo.post(new Runnable() { @Override public void run() {
+            final boolean deu = Atualiza.olhar(Inicio.this, prefs);
+            ui.post(new Runnable() { @Override public void run() {
+                verAviso();
+                if (palco.aviso != null) { palco.recado = null; if (naTela && !palco.painelAberto()) personalizar(0); }
+                else diz(deu ? "Voc\u00ea j\u00e1 est\u00e1 na \u00faltima vers\u00e3o." : "N\u00e3o consegui falar com o GitHub. Tente mais tarde.");
+            } });
+        } });
+    }
+    private void diz(String s) {
+        if (simples) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); return; }
+        palco.recado = s; palco.invalidate();
+        ui.removeCallbacks(calar); ui.postDelayed(calar, s.startsWith("Baixando") ? 90000 : 8000);
+    }
+    private final Runnable calar = new Runnable() { @Override public void run() { palco.recado = null; palco.invalidate(); } };
 
     // ---------- apps ----------
     private void carregarApps(final boolean primeira) {
@@ -270,7 +311,7 @@ public final class Inicio extends Activity {
     }
 
     private String estado(App a) {
-        if (a.pacote.equals(Palco.AJUSTES)) return "Tempo para fechar os apps, clima e o que aparece aqui";
+        if (a.pacote.equals(Palco.AJUSTES)) return palco.aviso != null ? "Tem vers\u00e3o nova da Casa para instalar" : "Tempo para fechar os apps, clima e o que aparece aqui";
         if (a.pacote.equals("com.tailscale.ipn")) return "Fica sempre ligado, para a VM funcionar na TV";
         long agora = System.currentTimeMillis(), f = faxina.falta(a.pacote, agora);
         if (f == 0) return "Fechando\u2026";
@@ -289,6 +330,10 @@ public final class Inicio extends Activity {
         int k = e.getKeyCode();
         boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_BUTTON_A;
         boolean baixo = e.getAction() == KeyEvent.ACTION_DOWN;
+        // so vale soltar o que foi apertado aqui: o toque que acorda o descanso de tela e solto ja nesta tela
+        if (baixo) apertada = k;
+        else if (apertada == k) apertada = 0;
+        else return true;
         if (ok) {
             if (baixo && e.getRepeatCount() == 0) okLongo = false;
             if (baixo && e.isLongPress() && !okLongo && !palco.painelAberto()) { okLongo = true; opcoes(); }
@@ -418,7 +463,9 @@ public final class Inicio extends Activity {
     private static String tempo(int m) { return m < 0 ? "Nunca" : m == 0 ? "Na hora" : m == 60 ? "Ap\u00f3s 1 hora" : "Ap\u00f3s " + m + " min"; }
 
     private void personalizar(int foco) {
-        Painel p = new Painel("Personalizar", "Casa 1.1");
+        final Atualiza nova = Atualiza.vista(this, prefs);
+        Painel p = new Painel("Personalizar", nova != null && nova.novo.length() > 0 ? nova.novo : "Casa " + Atualiza.nomeDaqui(this));
+        if (nova != null) p.mais("Atualizar a Casa", nova.nome, new Painel.Acao() { @Override public void vai() { atualizar(nova); } });
         p.mais("Fechar os apps", tempo(prefs.fecharApos()), new Painel.Acao() { @Override public void vai() {
             int i = 0;
             while (i < TEMPOS.length - 1 && TEMPOS[i] != prefs.fecharApos()) i++;
@@ -435,6 +482,7 @@ public final class Inicio extends Activity {
         chave(p, "Mostrar clima", "verClima"); chave(p, "Mostrar RAM livre", "verRam"); chave(p, "Mostrar VM", "verVm"); chave(p, "Destaques dos apps", "destaques");
         int n = escondidosAqui().size();
         if (n > 0) p.mais("Apps escondidos", String.valueOf(n), new Painel.Acao() { @Override public void vai() { escondidos(); } });
+        if (nova == null) p.mais("Procurar vers\u00e3o nova", Atualiza.nomeDaqui(this), new Painel.Acao() { @Override public void vai() { procurarVersao(); } });
         p.mais("Ajustes da TV", null, new Painel.Acao() { @Override public void vai() { palco.fechar(); abrirTela(new Intent(Settings.ACTION_SETTINGS)); } });
         p.foco = Math.min(foco, p.linhas.size() - 1);
         palco.abrir(p);
@@ -507,6 +555,7 @@ public final class Inicio extends Activity {
         final List<App> l = Apps.lista(this, prefs, new ArrayList<App>(), true);
         List<String> nomes = new ArrayList<String>();
         nomes.add("Tentar a tela normal de novo");
+        nomes.add("Procurar vers\u00e3o nova da Casa");
         for (App a : l) nomes.add(a.nome);
         ListView v = new ListView(this);
         v.setPadding(80, 40, 80, 40);
@@ -514,13 +563,27 @@ public final class Inicio extends Activity {
         v.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override public void onItemClick(AdapterView<?> p, View x, int i, long id) {
                 if (i == 0) { recreate(); return; }
-                try { startActivity(new Intent(Intent.ACTION_MAIN).setComponent(l.get(i - 1).tela).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                if (i == 1) { consertar(); return; }
+                try { startActivity(new Intent(Intent.ACTION_MAIN).setComponent(l.get(i - 2).tela).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
                 catch (Exception e) { Toast.makeText(Inicio.this, "N\u00e3o abriu", Toast.LENGTH_LONG).show(); }
             }
         });
         setContentView(v);
         v.setSelector(new android.graphics.drawable.ColorDrawable(0x40ffffff));
         v.requestFocus();
+    }
+    /** No modo simples: se ja saiu uma versao que conserta, instala. */
+    private void consertar() {
+        diz("Procurando\u2026");
+        new Thread() { @Override public void run() {
+            final boolean deu = Atualiza.olhar(Inicio.this, prefs);
+            ui.post(new Runnable() { @Override public void run() {
+                Atualiza a = Atualiza.vista(Inicio.this, prefs);
+                if (a == null) { diz(deu ? "Ainda n\u00e3o h\u00e1 vers\u00e3o nova." : "N\u00e3o consegui falar com o GitHub."); return; }
+                diz("Baixando a Casa " + a.nome + ". A tela pisca e volta.");
+                Atualiza.instalar(Inicio.this, prefs, new Atualiza.Fim() { @Override public void fim(String recado) { diz(recado); } });
+            } });
+        } }.start();
     }
     @Override public void onBackPressed() { /* a tela inicial nunca fecha */ }
 }

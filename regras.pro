@@ -4,3 +4,5 @@
 -repackageclasses ''
 -dontwarn **
 -keep public class br.casa.tv.BotaoHome
+-keep public class br.casa.tv.Descanso
+-keep public class br.casa.tv.Trocou

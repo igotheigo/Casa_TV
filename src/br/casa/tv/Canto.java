@@ -27,6 +27,17 @@ final class Canto {
     static String hora(long t) { return new SimpleDateFormat("HH:mm", BR).format(new Date(t)); }
     static String data(long t) { return new SimpleDateFormat("EEE, d 'de' MMM", BR).format(new Date(t)).replace(".", ""); }
 
+    // hora e data prontas: o desenho pede as duas a cada quadro, e elas so mudam a cada minuto (ou se mudar o fuso)
+    private long minuto = -1;
+    private String fuso, horaPronta, dataPronta;
+    private void aprontar(long t) {
+        String f = java.util.TimeZone.getDefault().getID();
+        if (t / 60000 == minuto && f.equals(fuso)) return;
+        minuto = t / 60000; fuso = f; horaPronta = hora(t); dataPronta = data(t);
+    }
+    String horaJa(long t) { aprontar(t); return horaPronta; }
+    String dataJa(long t) { aprontar(t); return dataPronta; }
+
     void medirRam(Context c) {
         ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
         ((ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m);

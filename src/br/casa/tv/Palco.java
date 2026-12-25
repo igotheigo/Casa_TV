@@ -5,12 +5,10 @@ import android.graphics.Bitmap;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LightingColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
-import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -41,6 +39,7 @@ final class Palco extends View {
         String estado = "";
         Bitmap arte;
         StaticLayout titulo;
+        String linha, nome;                    // ja cortados na largura certa
         final Mola arteAlfa = new Mola(0, .45f);
     }
 
@@ -52,6 +51,10 @@ final class Palco extends View {
     Canto canto;
     boolean verClima = true, verRam = true, verVm = true;
     String cidade;
+    /** Recado no canto esquerdo (versao nova da Casa); null = nada. */
+    String aviso;
+    /** Recado passageiro no mesmo canto (baixando, deu errado...); enquanto existe, fica no lugar do aviso. */
+    String recado;
 
     private float u = 1;
     private int w, h;
@@ -64,6 +67,7 @@ final class Palco extends View {
     private final TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final RectF q = new RectF();
     private final Path traco = new Path();
+    private final Ceu ceu = new Ceu();
     private final Typeface normal = Typeface.create("sans-serif", Typeface.NORMAL), medio = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
     Palco(Context c, Canto canto) { super(c); this.canto = canto; setFocusable(true); fio.setStyle(Paint.Style.STROKE); fio.setStrokeCap(Paint.Cap.ROUND); fio.setStrokeJoin(Paint.Join.ROUND); }
@@ -87,7 +91,10 @@ final class Palco extends View {
     }
     Runnable aoMedir;
 
-    /** O clarao do fundo, sem cor: a cor entra na hora de desenhar. Com um grao fino, para nao aparecerem degraus. */
+    /**
+     * O clarao do fundo, em cinza e sem transparencia: preto vira FUNDO e branco vira a cor do app na hora de desenhar. Assim a
+     * tela inteira e pintada uma vez so, em vez de tres. Com um grao fino, para nao aparecerem degraus.
+     */
     private void fazClarao() {
         int cw = 480, ch = 270;
         Bitmap a = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888);
@@ -102,9 +109,10 @@ final class Palco extends View {
         Random z = new Random(7);
         for (int i = 0; i < px.length; i++) {
             int v = Math.max(0, Math.min(255, (px[i] >>> 24) + z.nextInt(5) - 2));
-            px[i] = v << 24 | 0xffffff;
+            px[i] = 0xff000000 | v << 16 | v << 8 | v;
         }
         a.setPixels(px, 0, cw, 0, 0, cw, ch);
+        a.setHasAlpha(false);
         a.prepareToDraw();
         clarao = a;
     }
@@ -198,12 +206,11 @@ final class Palco extends View {
             andando = passo(dt);
             if (andando) postInvalidateOnAnimation();
         }
-        k.drawColor(FUNDO);
-        img.setAlpha(255);
-        img.setColorFilter(new PorterDuffColorFilter(Color.rgb(Math.round(r.x), Math.round(g.x), Math.round(b.x)), PorterDuff.Mode.SRC_IN));
+        int tom = Color.rgb(resto(r.x, FUNDO >> 16), resto(g.x, FUNDO >> 8), resto(b.x, FUNDO));
+        if (tinta == null || tom != tintaTom) { tinta = new LightingColorFilter(tom, FUNDO & 0xffffff); tintaTom = tom; }
+        cheio.setColorFilter(tinta);
         q.set(0, 0, w, h);
-        k.drawBitmap(clarao, null, q, img);
-        img.setColorFilter(null);
+        k.drawBitmap(clarao, null, q, cheio);
 
         if (cenaVelha != null) desenhaCena(k, cenaVelha, 1 - troca.x, 0, 0);
         if (cena != null) desenhaCena(k, cena, troca.x, 0, (1 - troca.x) * 10 * u);
@@ -211,6 +218,14 @@ final class Palco extends View {
         desenhaCanto(k);
         if (painel != null) desenhaPainel(k);
     }
+
+    private final Paint cheio = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private LightingColorFilter tinta;
+    private int tintaTom;
+    /** Quanto falta da cor do fundo ate a cor do app (o filtro multiplica por isto e soma o fundo). */
+    private static int resto(float cor, int fundo) { return Math.max(0, Math.min(255, Math.round(cor) - (fundo & 255))); }
+    /** O desenho cobre a tela inteira: o Android nao precisa pintar nada por baixo. */
+    @Override public boolean isOpaque() { return true; }
 
     private void letra(float tam, boolean forte, int cor, float alfa) {
         t.setTypeface(forte ? medio : normal); t.setTextSize(tam * u); t.setColor(cor);
@@ -242,7 +257,8 @@ final class Palco extends View {
             float alto = 24 * u;
             if (c.item.texto != null && c.item.texto.trim().length() > 0) {
                 letra(16, false, Color.WHITE, alfa * .82f);
-                k.drawText(Apps.curto(c.item.texto.trim().replace('\n', ' '), t, 470 * u), x, y - (c.estado.length() > 0 ? alto : 0), t);
+                if (c.linha == null) c.linha = Apps.curto(c.item.texto.trim().replace('\n', ' '), t, 470 * u);
+                k.drawText(c.linha, x, y - (c.estado.length() > 0 ? alto : 0), t);
                 y -= alto;
             }
             if (c.titulo == null) c.titulo = titulo(c.item.titulo);
@@ -272,7 +288,8 @@ final class Palco extends View {
             }
         } else {
             letra(50, true, Color.WHITE, alfa);
-            k.drawText(Apps.curto(c.app.nome, t, 520 * u), x - 2 * u, y - (c.estado.length() > 0 ? 34 * u : 6 * u), t);
+            if (c.nome == null) c.nome = Apps.curto(c.app.nome, t, 520 * u);
+            k.drawText(c.nome, x - 2 * u, y - (c.estado.length() > 0 ? 34 * u : 6 * u), t);
         }
     }
 
@@ -314,61 +331,31 @@ final class Palco extends View {
         long agora = System.currentTimeMillis();
         float x = w - MARGEM * u, y = 50 * u;
         letra(27, true, Color.WHITE, 1); t.setTextAlign(Paint.Align.RIGHT);
-        String s = Canto.hora(agora); k.drawText(s, x, y, t); x -= t.measureText(s) + 14 * u;
+        String s = canto.horaJa(agora); k.drawText(s, x, y, t); x -= t.measureText(s) + 14 * u;
         letra(15, false, Color.WHITE, .78f); t.setTextAlign(Paint.Align.RIGHT);
-        s = Canto.data(agora); k.drawText(s, x, y, t); x -= t.measureText(s) + 26 * u;
+        s = canto.dataJa(agora); k.drawText(s, x, y, t); x -= t.measureText(s) + 26 * u;
         if (verClima) {
             if (cidade == null) { s = "Escolha a cidade"; k.drawText(s, x, y, t); x -= t.measureText(s) + 26 * u; }
             else if (canto.graus != Integer.MIN_VALUE) {
                 letra(15, true, Color.WHITE, .92f); t.setTextAlign(Paint.Align.RIGHT);
                 s = canto.graus + "\u00b0"; k.drawText(s, x, y, t); x -= t.measureText(s) + 7 * u;
-                desenhaCeu(k, x - 10 * u, y - 5.5f * u, Canto.desenho(canto.ceu), canto.dia); x -= 20 * u + 26 * u;
+                ceu.desenha(k, u, x - 10 * u, y - 5.5f * u, Canto.desenho(canto.ceu), canto.dia); x -= 20 * u + 26 * u;
             }
         }
         letra(15, false, Color.WHITE, .78f); t.setTextAlign(Paint.Align.RIGHT);
-        if (verRam && canto.ram >= 0) { s = "RAM " + canto.ram + " MB livres"; k.drawText(s, x, y, t); x -= t.measureText(s) + 26 * u; }
-        if (verVm) {
+        if (verRam && recado == null && canto.ram >= 0) { s = "RAM " + canto.ram + " MB livres"; k.drawText(s, x, y, t); x -= t.measureText(s) + 26 * u; }
+        if (verVm && recado == null) {
             int v = canto.vm;
             s = v == Canto.VM_NO_AR ? "VM no ar" : v == Canto.VM_FORA ? "VM fora do ar" : v == Canto.SEM_TAILSCALE ? "Tailscale desligado" : "VM";
             k.drawText(s, x, y, t); x -= t.measureText(s) + 10 * u;
             forma.setColor(v == Canto.VM_NO_AR ? 0xff34c759 : v == Canto.VM_NAO_SEI ? 0xff8e8e93 : 0xffff453a);
-            k.drawCircle(x, y - 5.2f * u, 4 * u, forma);
+            k.drawCircle(x, y - 5.2f * u, 4 * u, forma); x -= 26 * u;
         }
-    }
-
-    private void desenhaCeu(Canvas k, float x, float y, int tipo, boolean dia) {
-        fio.setColor(Color.WHITE); fio.setAlpha(235); fio.setStrokeWidth(1.7f * u);
-        forma.setColor(Color.WHITE); forma.setAlpha(235);
-        if (tipo == 0 || tipo == 1) {
-            float s = tipo == 0 ? 1 : .72f, cx = x + (tipo == 0 ? 0 : 5 * u), cy = y - (tipo == 0 ? 0 : 4 * u);
-            forma.setColor(dia ? 0xffffd60a : 0xffe5e5ea);
-            if (dia) {
-                k.drawCircle(cx, cy, 4.6f * u * s, forma);
-                fio.setColor(0xffffd60a);
-                for (int i = 0; i < 8; i++) {
-                    double a = Math.PI * i / 4;
-                    k.drawLine(cx + (float) Math.cos(a) * 7 * u * s, cy + (float) Math.sin(a) * 7 * u * s, cx + (float) Math.cos(a) * 9.4f * u * s, cy + (float) Math.sin(a) * 9.4f * u * s, fio);
-                }
-            } else {
-                traco.reset();
-                float m = 7 * u * s;
-                q.set(cx - m, cy - m, cx + m, cy + m); traco.arcTo(q, 300, -240, true);
-                q.set(cx - m * .35f, cy - m * 1.1f, cx + m * 1.55f, cy + m * .8f); traco.arcTo(q, 118, 146, false);
-                traco.close(); k.drawPath(traco, forma);
-            }
-            if (tipo == 0) return;
+        String s2 = recado != null ? recado : aviso;                          // o recado passageiro toma o lugar da RAM e da VM
+        if (s2 != null) {
+            forma.setColor(0xff0a84ff); k.drawCircle((MARGEM + 4) * u, y - 5.2f * u, 4 * u, forma);
+            letra(15, false, Color.WHITE, .82f); k.drawText(Apps.curto(s2, t, x - (MARGEM + 15) * u), (MARGEM + 15) * u, y, t);
         }
-        forma.setColor(Color.WHITE); forma.setAlpha(240);
-        float cy = tipo == 2 || tipo == 1 ? y + 2 * u : y - 2 * u;
-        k.drawCircle(x - 4.5f * u, cy + 1 * u, 3.6f * u, forma); k.drawCircle(x + .5f * u, cy - 1.6f * u, 5 * u, forma); k.drawCircle(x + 5.6f * u, cy + 1.2f * u, 3.4f * u, forma);
-        q.set(x - 7 * u, cy + .5f * u, x + 8 * u, cy + 4.6f * u); k.drawRoundRect(q, 2 * u, 2 * u, forma);
-        fio.setColor(tipo == 6 ? 0xffffd60a : 0xff8ec9ff);
-        if (tipo == 4 || tipo == 5) for (int i = -1; i <= 1; i++) {
-            float gx = x + i * 4.6f * u;
-            if (tipo == 4) k.drawLine(gx + 1 * u, cy + 7 * u, gx - .8f * u, cy + 11 * u, fio); else { forma.setAlpha(240); k.drawCircle(gx, cy + 9 * u, 1.3f * u, forma); }
-        }
-        if (tipo == 6) { traco.reset(); traco.moveTo(x + 1.6f * u, cy + 5.6f * u); traco.lineTo(x - 1.6f * u, cy + 9 * u); traco.lineTo(x + 1.4f * u, cy + 9 * u); traco.lineTo(x - 1.4f * u, cy + 13 * u); k.drawPath(traco, fio); }
-        if (tipo == 3) { fio.setColor(0xccffffff); k.drawLine(x - 6 * u, cy + 8 * u, x + 7 * u, cy + 8 * u, fio); k.drawLine(x - 4 * u, cy + 11.4f * u, x + 5 * u, cy + 11.4f * u, fio); }
     }
 
     private void desenhaPainel(Canvas k) {

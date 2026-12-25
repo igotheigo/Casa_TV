@@ -76,7 +76,7 @@ def grupo_ordem():
 def grupo_queda():
     pref(quedas=None,quedaEm=None); p=pid(C); sh(f'am crash {C}'); time.sleep(12); casa(); ok('1a queda: volta normal',lepref('quedas')=='1' and pid(C)!=p,lepref('quedas')); foto('q1')
     sh(f'am crash {C}'); time.sleep(12); casa(); time.sleep(3); foto('q2'); d=sh('dumpsys activity top | grep -A400 "ACTIVITY br.casa.tv"'); ok('2a queda: modo simples','ListView' in d,d[-300:])
-    tecla(BAIXO,BAIXO,OK); time.sleep(6); ok('modo simples abre app',frente() not in('',C),frente()); casa(); foto('q3')
+    tecla(BAIXO,BAIXO,BAIXO,OK); time.sleep(6); ok('modo simples abre app',frente() not in('',C),frente()); casa(); foto('q3')
     pref(quedas=None,quedaEm=None)
 def grupo_teclas():
     import random; random.seed(5); pref(fechar=10,quedas=None,quedaEm=None); p=pid(C); sh('logcat -b crash -c')

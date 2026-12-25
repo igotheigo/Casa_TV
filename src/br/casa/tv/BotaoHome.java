@@ -16,6 +16,7 @@ public final class BotaoHome extends AccessibilityService {
     @Override protected boolean onKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if (k != KeyEvent.KEYCODE_HOME && k != KeyEvent.KEYCODE_ALL_APPS) return false;
+        if (Descanso.ativo) { Descanso.acordar(); return true; }              // com o descanso na tela, a tecla so acorda a TV
         if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
             Log.i("Casa", "botao Home: tecla " + k);
             try {

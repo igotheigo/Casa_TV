@@ -45,5 +45,4 @@ o,d=roda(1,0,ts=V+W+M); ok('box direta tem preferencia',alvo(d)=='100.99.0.2' an
 o,d=roda(1,0,ts=V+MF+W,direto='100.99.0.2'); ok('depois da ponte, desfazer usa o endereco da box','A VM ja fala direto' in o and alvo(d)=='100.99.0.2',o)
 x.kill()
 o,d=roda(1,0,ts=V+MF+W); ok('ponte desligada','nao cheguei na box' in o and 'PowerShell' in o and alvo(d) is None,o)
-o,d=roda(1,0,cod=11); ok('codigo 11','nao respondeu depois de reiniciar' in o and 'Para desfazer' in o and 'PRONTO' not in o,o)
 s.kill(); print('FALHAS',F)

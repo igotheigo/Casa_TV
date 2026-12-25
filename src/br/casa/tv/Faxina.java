@@ -27,6 +27,12 @@ final class Faxina {
     final Set<String> abertos = new HashSet<String>();
     /** Mandados fechar ha pouco: logo depois de sair da tela o Android ainda segura o app, entao insistimos por meio minuto. */
     private final Map<String, Long> insistir = new HashMap<String, Long>();
+    /** O app pausado atras do descanso de tela foi fechado: ao acordar, a box deve mostrar a tela inicial. */
+    static volatile boolean fechouAtras;
+    private static final int PAUSA = 60;                                      // minutos que um app pausado espera, com o descanso na frente
+    /** Quem saiu da tela por ultimo, e quem esta parado atras do descanso. */
+    private String ultimo, atras;
+    private long ultimoEm;
     private String naFrente;
     private long lidoAte;
 
@@ -38,11 +44,12 @@ final class Faxina {
     }
 
     /** A tela inicial abriu este app. */
-    void abriu(String pacote) { naFrente = pacote; abertos.add(pacote); saiu.remove(pacote); insistir.remove(pacote); }
+    void abriu(String pacote) { atras = null; fechouAtras = false; naFrente = pacote; abertos.add(pacote); saiu.remove(pacote); insistir.remove(pacote); }
 
     /** A tela inicial voltou: quem estava na frente saiu agora. */
     void voltou(long agora) {
         if (naFrente != null) saiu.put(naFrente, agora);
+        atras = null; fechouAtras = false;
         naFrente = null;
         ler(agora);
     }
@@ -59,14 +66,22 @@ final class Faxina {
         while (ev.hasNextEvent()) {
             ev.getNextEvent(e);
             String p = e.getPackageName();
-            if (p == null || p.equals(c.getPackageName())) continue;
+            if (p == null) continue;
+            if (p.equals(c.getPackageName())) {
+                // o descanso e uma tela da Casa; ele cobre o app, mas a pessoa so pausou
+                if (e.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND && e.getTimeStamp() >= ligou)
+                    atras = String.valueOf(e.getClassName()).endsWith(".DreamActivity") && e.getTimeStamp() - ultimoEm < 10000 ? ultimo : null;
+                continue;
+            }
             if (e.getTimeStamp() < ligou) { if (e.getEventType() == UsageEvents.Event.MOVE_TO_BACKGROUND) saiu.put(p, e.getTimeStamp()); continue; }
             if (e.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                atras = null;
                 if (naFrente != null && !naFrente.equals(p)) saiu.put(naFrente, e.getTimeStamp());
                 naFrente = p; abertos.add(p); saiu.remove(p); insistir.remove(p);
             } else if (e.getEventType() == UsageEvents.Event.MOVE_TO_BACKGROUND) {
                 if (p.equals(naFrente)) naFrente = null;
                 saiu.put(p, e.getTimeStamp());
+                ultimo = p; ultimoEm = e.getTimeStamp();
             }
         }
     }
@@ -76,6 +91,7 @@ final class Faxina {
         int min = prefs.fecharApos();
         Long s = saiu.get(pacote);
         if (min < 0 || s == null || !abertos.contains(pacote) || prefs.nuncaFecha(pacote)) return -1;
+        if (pacote.equals(atras)) min = Math.max(min, prefs.p.getInt("pausa", PAUSA));
         return Math.max(0, s + min * 60000L - agora);
     }
 
@@ -109,6 +125,7 @@ final class Faxina {
 
     void fechar(String pacote) {
         matar(pacote);
+        if (pacote.equals(atras)) fechouAtras = true;
         abertos.remove(pacote);
         insistir.put(pacote, System.currentTimeMillis());
     }

@@ -10,4 +10,7 @@ Tela inicial própria para a Mi Box S do Igor (Android 12, 2 GB de RAM, tela 128
 6. Textos na tela em português simples.
 7. O repositório é **público**: nada de senha, chave de assinatura ou dado pessoal. A chave fica no Projeto (`mibox/casa-chave-assinatura.txt`); atualizar o app exige a mesma chave.
 8. Responder ao Igor em português. Na VM: UM bloco colável, testado, com desfazer.
-9. Antes de publicar: `testes/e2e.py` no emulador (Android 12 TV) e `instalacao/tests`. Depois: `build.sh`, copiar para `Casa.apk`, commit, e só então gerar o bloco com o commit e o sha256 (`instalacao/make_block.py`).
+9. Antes de publicar, no emulador (Android 12 TV): `testes/e2e.py`, `testes/descanso.py`, `testes/atualiza.py` e, se mexer no bloco, `instalacao/tests/`.
+10. **Publicar = `publicar.sh CODIGO NOME "frase"`.** O CODIGO sempre sobe. Assim que o `versao.json` muda na main, a box dele avisa e instala com um OK: nao precisa de bloco, de VM nem de depuracao USB. Por isso, nada sem teste vai para o `versao.json`. O Android so aceita com a mesma chave de assinatura.
+11. Bloco pela VM so para o que o app nao pode fazer (permissao nova por ADB, desligar app da box). Gere com `instalacao/make_block.py COMMIT Casa.apk SAIDA`.
+12. Tecla solta so vale se foi apertada na propria tela (o OK que acorda o descanso e solto ja na Casa).

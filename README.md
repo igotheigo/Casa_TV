@@ -8,6 +8,8 @@ Tela inicial leve para Android TV, feita para uma Xiaomi Mi Box S. Um app de men
 - **Fecha os apps de verdade** depois do tempo escolhido (na hora, 5, 10, 30, 60 minutos ou nunca).
 - **Uma fileira só**, em ordem alfabética, com Personalizar no fim (da ponta, um toque a mais dá a volta).
 - **Segurar OK** num app: abrir do começo, fechar agora, esconder, informações.
+- **Descanso de tela** próprio: hora, data e clima no preto, trocando de lugar a cada minuto.
+- **Atualiza sozinha**: avisa no canto quando sai versão nova; um OK em Personalizar instala.
 - **Personalizar**, no fim da lista: tempo para fechar, cidade, o que aparece no canto, apps escondidos.
 
 ## Onde fica cada coisa
@@ -20,6 +22,10 @@ Tela inicial leve para Android TV, feita para uma Xiaomi Mi Box S. Um app de men
 | `src/.../Apps.java` | achar os apps, pintar capas, cor de cada um |
 | `src/.../Canto.java` | relógio, clima, RAM, VM |
 | `src/.../Cidade.java` | escolher a cidade |
+| `src/.../Descanso.java` | descanso de tela |
+| `src/.../Atualiza.java` | versão nova: olhar, baixar, conferir e instalar |
+| `versao.json` | qual é a última versão (é o que a box lê) |
+| `publicar.sh` | compila e publica uma versão nova |
 | `build.sh` | compila sem Gradle |
 | `testes/` | apps de mentira e percurso no emulador |
 | `instalacao/` | bloco que instala pela VM, por ADB |
@@ -28,5 +34,6 @@ Tela inicial leve para Android TV, feita para uma Xiaomi Mi Box S. Um app de men
 ```
 adb shell appops set br.casa.tv GET_USAGE_STATS allow          # saber há quanto tempo cada app saiu da tela
 adb shell pm grant br.casa.tv android.permission.READ_TV_LISTINGS   # ler os destaques dos apps
+adb shell appops set br.casa.tv REQUEST_INSTALL_PACKAGES allow      # atualizar a si mesma sem perguntas do Android
 ```
 Sem elas a Casa funciona, mas só fecha os apps que ela mesma abriu e não mostra destaques.

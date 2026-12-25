@@ -70,7 +70,7 @@ docker run --rm --init --network host -e MODELO="${MIBOX_MODELO:-MIBOX4}" -v "$B
 VOLTAR
 if grep -q 'casa.sh voltar "1' "$BASE/voltar-casa.sh" && bash -n "$BASE/voltar-casa.sh"; then :; else
   echo "ERRO: nao consegui gravar o comando de desfazer. Nada foi feito na box."; exit 1; fi
-docker run --rm --init --network host -e MODELO="${MIBOX_MODELO:-MIBOX4}" -e CALMA="${MIBOX_CALMA:-10}" -e TEMPO="${MIBOX_TEMPO:-40}" -e VOLTA="${MIBOX_VOLTA:-300}" \
+docker run --rm --init --network host -e MODELO="${MIBOX_MODELO:-MIBOX4}" -e CALMA="${MIBOX_CALMA:-10}" -e MOSTRA="${MIBOX_MOSTRA:-10}" \
   -v "$BASE/chave":/root/.android -v "$TMP/p":/p:ro \
   -v "$BASE/estado":/estado -v "$TMP/saida":/saida "$IMG" bash /p/casa.sh instalar "$IP" "${MIBOX_ESPERA:-180}" < /dev/null
 COD=$?
@@ -89,13 +89,13 @@ if [ -s "$TMP/saida/relatorio.txt" ]; then
 fi
 echo
 case "$COD" in
-  0) echo "PRONTO: Casa atualizada, com o botao Home funcionando." ;;
-  10) echo "ATENCAO: a Casa esta no lugar, mas faltou algo (veja Faltou e Reinicio, acima). Me mande esta tela." ;;
-  11) echo "ATENCAO: a Casa esta no lugar, mas a box nao respondeu depois de reiniciar. Me mande esta tela." ;;
+  0) echo "PRONTO: Casa atualizada. Pode desligar a Depuracao USB na TV." ;;
+  10) echo "ATENCAO: a Casa esta no lugar, mas faltou algo (veja Faltou, acima). Me mande esta tela." ;;
   7) echo "ATENCAO: a box parou de responder. Cole o bloco de novo." ;;
   *) echo "Me mande esta tela." ;;
 esac
-if [ "$COD" = 0 ] || [ "$COD" = 10 ] || [ "$COD" = 11 ]; then
-  echo "Para desfazer (volta a tela original): bash $BASE/voltar-casa.sh"; exit 0; fi
+if [ "$COD" = 0 ] || [ "$COD" = 10 ]; then
+  echo "Para desfazer (volta a tela original): bash $BASE/voltar-casa.sh"
+  echo "So as vozes do Google: bash $BASE/voltar.sh com.google.android.tts"; exit 0; fi
 if [ "$COD" = 9 ]; then echo "Comando de desfazer: bash $BASE/voltar-casa.sh"; fi
 exit 1

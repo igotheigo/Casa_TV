@@ -1,0 +1,23 @@
+"""Descanso de tela no emulador: abre, muda de lugar, acorda por OK, Home e Apps, e fecha o app pausado atras dele. TESTE_APK=versao depuravel."""
+import os,sys; AQUI=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,AQUI)
+from e2e import *
+sonho=lambda:'DreamActivity' in sh('dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity"')
+def dorme(): sh('am start -n com.android.systemui/.Somnambulator'); return espera(sonho,20)
+def acorda():
+    tecla(OK); print('  acordou',espera(lambda:not sonho(),20))
+def uh(k): subprocess.run(['bash','-c',f'. {AQUI}/controle_virtual.sh; ap' if k==204 else f'. {AQUI}/controle_virtual.sh; uh {k}'],capture_output=True); time.sleep(3)
+subprocess.run([ADB,'install','-r','-d','-g',os.environ['TESTE_APK']],capture_output=True)
+sh('settings put secure screensaver_components br.casa.tv/.Descanso; settings put secure screensaver_enabled 1')
+pref(fonte='http://10.0.2.2:9000/rep/',versaoNova=None,versaoVista=None,fechar=0,pausa=1,destaques=None,escondidos=None,quedas=None,quedaEm=None)
+sh('logcat -c'); casa()
+ok('descanso abre',dorme()); time.sleep(6); foto('d1'); m=sh(f'dumpsys meminfo {C}'); print(re.search(r'TOTAL PSS:\s+\d+',m)); time.sleep(62); foto('d2')
+sh('dumpsys gfxinfo br.casa.tv reset'); time.sleep(25); print(re.search(r'Total frames rendered: \d+',sh('dumpsys gfxinfo br.casa.tv')))
+acorda(); ok('tecla acorda e volta para a Casa',espera(lambda:frente()==C and not sonho(),15))
+sh('settings put secure enabled_accessibility_services br.casa.tv/br.casa.tv.BotaoHome; settings put secure accessibility_enabled 1'); time.sleep(6)
+dorme(); uh(172); ok('Home acorda (com o ajudante)',espera(lambda:not sonho(),15),frente())
+dorme(); uh(204); ok('Apps acorda (com o ajudante)',espera(lambda:not sonho(),15),frente())
+sh('am start -n com.netflix.ninja/.Tela'); usar(N); p=pid(N); dorme(); time.sleep(25); ok('app pausado nao fecha logo',pid(N)==p); acorda(); time.sleep(3); ok('acorda no app, o mesmo',espera(lambda:frente()==N,10) and pid(N)==p,(frente(),p,pid(N)))
+dorme(); ok('app pausado fecha depois do tempo',espera(lambda:not pid(N),130)); acorda(); time.sleep(5); ok('acorda na Casa',espera(lambda:frente()==C and not sonho(),15),frente()); foto('d3')
+sh('am start -n com.netflix.ninja/.Tela'); usar(N); p=pid(N); casa(); ok('fechar na hora continua valendo',espera(lambda:not pid(N),50))
+sh('am start -n com.netflix.ninja/.Tela'); usar(N); p=pid(N); casa(); dorme(); ok('app ja largado antes do descanso fecha',espera(lambda:not pid(N),50)); acorda(); time.sleep(3); ok('acorda na Casa 2',espera(lambda:frente()==C,10))
+print(sh('logcat -d -b crash | tail -5')); print('FALHAS',F)
