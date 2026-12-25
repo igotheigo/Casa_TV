@@ -1,0 +1,5 @@
+-keep public class br.casa.tv.Inicio
+-keep public class br.casa.tv.Cidade
+-allowaccessmodification
+-repackageclasses ''
+-dontwarn **

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icone_fundo">#3A3C66</color>
+    <color name="fundo">#08080B</color>
+    <style name="Tema" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/fundo</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowDisablePreview">false</item>
+        <item name="android:colorEdgeEffect">@android:color/transparent</item>
+    </style>
+    <style name="Tema.Cidade">
+        <item name="android:colorAccent">#FFFFFF</item>
+    </style>
+</resources>
