@@ -66,6 +66,8 @@ if [ "$MODO" = voltar ]; then
     if [ "$V" = null ]; then box 'settings delete secure always_on_vpn_app' > /dev/null; else box "settings put secure always_on_vpn_app $V" > /dev/null; fi
     echo "  Tailscale: como estava antes"
   fi
+  V=$(box 'settings get secure enabled_accessibility_services' | tr ':' '\n' | grep -v "^$CASA/" | paste -sd: -)
+  if [ "${V:-null}" = null ]; then box 'settings delete secure enabled_accessibility_services' > /dev/null; else box "settings put secure enabled_accessibility_services '$V'" > /dev/null; fi
   if lista terceiros '-3'; then :; else echo "ERRO: a box parou de responder."; exit 7; fi
   if tem terceiros "$CASA"; then
     if box "pm uninstall $CASA" | grep -q '^Success'; then echo "  Casa: desinstalada"; else echo "  Casa: nao saiu"; fi
@@ -78,7 +80,7 @@ if lista todos '' && lista ligados '-e'; then :; else echo "ERRO: a box nao me d
 if tem todos "$VELHA"; then :; else echo "ERRO: nao achei a tela inicial original. Nada mudou na box."; exit 5; fi
 touch "$S/desligados.txt"
 
-echo "1/4 Instalando a Casa..."
+echo "1/5 Instalando a Casa..."
 timeout 180 adb -s "$D" install -r /p/Casa.apk > "$W/inst" 2>&1 < /dev/null
 if grep -q '^Success' "$W/inst"; then :; else
   religa; timeout 180 adb -s "$D" install -r /p/Casa.apk > "$W/inst" 2>&1 < /dev/null; fi
@@ -90,7 +92,7 @@ box "appops set $CASA GET_USAGE_STATS allow" > /dev/null
 if box "appops get $CASA GET_USAGE_STATS" | grep -q allow; then :; else AVISO="$AVISO uso-dos-apps"; fi
 if box "dumpsys package $CASA" | grep -q 'READ_TV_LISTINGS: granted=true'; then :; else AVISO="$AVISO destaques"; fi
 
-echo "2/4 Testando a Casa, com a tela original ainda ligada..."
+echo "2/5 Testando a Casa..."
 box 'logcat -b crash -c; logcat -c' > /dev/null
 box 'input keyevent 224' > /dev/null
 box "am start -W -n $CASA/.Inicio" > "$W/abriu"
@@ -106,7 +108,7 @@ if [ -n "$P1" ] && [ "$(box "pidof $CASA")" = "$P1" ] && ate_que 20 tela "$CASA"
   exit 9
 fi
 
-echo "3/4 Trocando a tela inicial..."
+echo "3/5 Conferindo a tela inicial..."
 if tem ligados "$VELHA"; then
   anota "$VELHA"
   box "pm disable-user --user 0 $VELHA" > /dev/null
@@ -118,7 +120,7 @@ if ate_que 20 home "$CASA" && ate_que 30 tela "$CASA"; then :; else
   exit 9
 fi
 
-echo "4/4 Tailscale ligando junto com a box..."
+echo "4/5 Tailscale ligando junto com a box..."
 if tem todos "$TAIL"; then
   V=$(box 'settings get secure always_on_vpn_app')
   if [ "$V" = "$TAIL" ]; then :; else
@@ -128,17 +130,45 @@ if tem todos "$TAIL"; then
   if [ "$(box 'settings get secure always_on_vpn_app')" = "$TAIL" ]; then :; else AVISO="$AVISO tailscale"; fi
 fi
 
+echo "5/5 Botao Home..."
+SV=$CASA/$CASA.BotaoHome; MARCAS=""
+for X in 'global device_provisioned' 'secure user_setup_complete' 'secure tv_user_setup_complete'; do
+  V=$(box "settings get $X"); MARCAS="$MARCAS ${X#* }=$V"
+  if [ "$V" = 1 ]; then :; else box "settings put $X 1" > /dev/null; fi
+done
+ajustes() { box 'am start -a android.settings.SETTINGS' > /dev/null; sleep 4; }
+# o servico entra na lista sem tirar outro que ja esteja la
+servico() {
+  V=$(box 'settings get secure enabled_accessibility_services')
+  case ":$V:" in *":$SV:"*) return ;; esac
+  if [ -z "$V" ] || [ "$V" = null ]; then V=$SV; else V="$V:$SV"; fi
+  box "settings put secure enabled_accessibility_services '$V'; settings put secure accessibility_enabled 1" > /dev/null; sleep 6
+}
+# abre os Ajustes e espera a pessoa apertar Home no controle
+aperta() {
+  ajustes
+  T=60 box 'timeout 45 getevent -lq' > "$W/teclas" &
+  echo; echo "   >>> Pegue o controle da TV e aperte o botao HOME agora (espero ate 40 segundos)"; echo
+  ate_que "${TEMPO:-40}" tela "$CASA"
+}
+ajustes; box 'input keyevent 3' > /dev/null
+if ate_que 12 tela "$CASA"; then HAUTO=sim; else HAUTO=nao; fi
+if aperta; then BOTAO="funcionou"; else
+  servico
+  echo "Ainda nao foi. Liguei o ajudante do botao Home. Mais uma vez:"
+  if aperta; then BOTAO="funcionou com o ajudante"; else BOTAO="NAO respondeu"; AVISO="$AVISO botao-home"; fi
+fi
+echo "Botao Home: $BOTAO"
+box 'input keyevent 3; am start -n '"$CASA/.Inicio" > /dev/null; sleep 2
+
 echo "Medindo (a TV vai se mexer sozinha por uns segundos)..."
 box "dumpsys gfxinfo $CASA reset" > /dev/null
-box 'for k in 22 22 22 22 20 21 21 20 22 19 19 21 21 21; do input keyevent $k; done' > /dev/null
+box 'for k in 22 22 22 22 22 22 21 21 21 22 21 21 21 21; do input keyevent $k; done' > /dev/null
 sleep 2
 box "dumpsys gfxinfo $CASA" > "$W/gfx"
 box 'input keyevent 3' > /dev/null
 T=90 box "dumpsys meminfo $CASA" > "$W/mem"
 box 'cat /proc/meminfo' > "$W/ram"
-SP=com.spotify.tv.android
-box "dumpsys activity processes $SP" > "$W/sp1"
-box "dumpsys activity services $SP" > "$W/sp2"
 {
 MB=$(awk '/TOTAL PSS:/{print int($3/1024+.5); exit} /^ *TOTAL +[0-9]/{print int($2/1024+.5); exit}' "$W/mem")
 echo "Casa: $(box "dumpsys package $CASA" | awk -F= '/versionName/{print $2; exit}'), ${MB:-?} MB de RAM"
@@ -146,10 +176,8 @@ echo "RAM livre: $(awk '/MemAvailable/{print int($2/1024)}' "$W/ram") MB"
 echo "Animacao: $(grep -E 'Total frames|Janky frames:|(50|90|95)th percentile:' "$W/gfx" | head -5 | tr -s ' ' | tr '\n' ';')"
 box 'logcat -d -s Casa:I' | grep 'destaques:' | tail -1 | sed 's/.*Casa *: //'
 echo "Faltou:${AVISO:- nada}"
-echo "[Spotify]"
-grep -E 'oom adj:|curProcState=|ForegroundServices=|cached=' "$W/sp1" | head -5 | tr -s ' '
-grep -A1 -E 'Proc # *[0-9]+: .*com.spotify' "$W/sp1" | head -3 | tr -s ' '
-awk '/ServiceRecord\{/ {s=index($0, "com.spotify")>0} s && /ServiceRecord\{|isForeground=|startRequested=|ConnectionRecord/' "$W/sp2" | tr -s ' ' | cut -c1-150 | sort -u | head -12
+echo "Botao Home: $BOTAO. Pela ferramenta: $HAUTO. Marcas antes:$MARCAS"
+echo "Teclas vistas: $(grep -E 'EV_KEY' "$W/teclas" 2> /dev/null | awk '{print $3, $4}' | head -6 | tr '\n' ';')"
 } > /saida/relatorio.txt
 if tem todos "$TAIL" && [ "$(tem_tun)" = nao ]; then
   echo "O Tailscale da box esta desligado. Reiniciando a box para ele ligar sozinho (ate 5 minutos)..."

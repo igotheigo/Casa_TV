@@ -30,5 +30,9 @@
             </intent-filter>
         </activity>
         <activity android:name=".Cidade" android:exported="false" android:theme="@style/Tema.Cidade" android:windowSoftInputMode="stateVisible|adjustResize" />
+        <service android:name=".BotaoHome" android:exported="true" android:label="Casa: botão Home" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/botao_home" />
+        </service>
     </application>
 </manifest>

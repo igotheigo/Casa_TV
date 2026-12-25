@@ -29,10 +29,9 @@ import java.util.Random;
  * video so move e aumenta. Parado, nao desenha nada. Medidas em "u": a altura da tela tem 540 u.
  */
 final class Palco extends View {
-    static final int COLUNAS = 5;
     static final int FUNDO = 0xff08080b;
     static final String AJUSTES = "casa:ajustes";
-    static final float MARGEM = 48, VAO = 20, TOPO = 372, ALTURA = 88, PASSO = 124, CRESCE = .13f;
+    static final float MARGEM = 48, VAO = 20, TOPO = 384, ALTURA = 101, LARGURA = 180, CRESCE = .13f;
 
     /** O que o destaque mostra. */
     static final class Cena {
@@ -47,7 +46,7 @@ final class Palco extends View {
 
     List<App> apps = new ArrayList<App>();
     int foco;
-    boolean noDestaque, movendo, semMovimento;
+    boolean noDestaque, semMovimento;
     Cena cena, cenaVelha;
     Painel painel;
     Canto canto;
@@ -71,7 +70,7 @@ final class Palco extends View {
 
     // ---------- medidas ----------
     float u() { return u; }
-    float larguraCapa() { return (w / u - 2 * MARGEM - (COLUNAS - 1) * VAO) / COLUNAS; }
+    float larguraCapa() { return LARGURA; }
     int capaW() { return Math.round(larguraCapa() * u * (1 + CRESCE)); }
     int capaH() { return Math.round(ALTURA * u * (1 + CRESCE)); }
     float raio() { return 9 * u * (1 + CRESCE); }
@@ -132,7 +131,7 @@ final class Palco extends View {
         float lw = larguraCapa();
         for (int i = 0; i < apps.size(); i++) {
             App a = apps.get(i);
-            float x = MARGEM + (i % COLUNAS) * (lw + VAO), y = TOPO + (i / COLUNAS) * PASSO;
+            float x = MARGEM + i * (lw + VAO), y = TOPO;
             if (anima && !a.novo) { a.x.alvo = x; a.y.alvo = y; } else { a.x.pula(x); a.y.pula(y); a.novo = false; }
         }
         mirar();
@@ -142,8 +141,9 @@ final class Palco extends View {
     void mirar() {
         foco = Math.max(0, Math.min(foco, apps.size() - 1));
         for (int i = 0; i < apps.size(); i++) apps.get(i).foco.alvo = i == foco && !noDestaque ? 1 : 0;
-        int linha = Math.max(0, foco / COLUNAS);
-        rola.alvo = linha == 0 ? 0 : TOPO + linha * PASSO - 214;
+        // a fileira anda para o app com foco ficar no meio, sem sobrar vazio nas pontas
+        float passo = larguraCapa() + VAO, tela = w / u, tudo = 2 * MARGEM + apps.size() * passo - VAO;
+        rola.alvo = Math.max(0, Math.min(MARGEM + foco * passo + larguraCapa() / 2 - tela / 2, tudo - tela));
         botao.alvo = noDestaque ? 1 : 0;
         anda();
     }
@@ -174,7 +174,7 @@ final class Palco extends View {
 
     RectF lugarDoFoco() {
         App a = atual();
-        float lw = larguraCapa() * u, lh = ALTURA * u, x = a.x.x * u, y = (a.y.x - rola.x) * u, m = CRESCE / 2;
+        float lw = larguraCapa() * u, lh = ALTURA * u, x = (a.x.x - rola.x) * u, y = a.y.x * u, m = CRESCE / 2;
         return new RectF(x - lw * m, y - lh * m, x + lw * (1 + m), y + lh * (1 + m));
     }
 
@@ -205,12 +205,8 @@ final class Palco extends View {
         k.drawBitmap(clarao, null, q, img);
         img.setColorFilter(null);
 
-        float topo = Math.max(0, 1 - rola.x / 130);                     // o destaque sai de cena quando a lista sobe
-        if (topo > 0) {
-            float sobe = -rola.x * .5f * u;
-            if (cenaVelha != null) desenhaCena(k, cenaVelha, (1 - troca.x) * topo, sobe, 0);
-            if (cena != null) desenhaCena(k, cena, troca.x * topo, sobe, (1 - troca.x) * 10 * u);
-        }
+        if (cenaVelha != null) desenhaCena(k, cenaVelha, 1 - troca.x, 0, 0);
+        if (cena != null) desenhaCena(k, cena, troca.x, 0, (1 - troca.x) * 10 * u);
         desenhaApps(k);
         desenhaCanto(k);
         if (painel != null) desenhaPainel(k);
@@ -295,30 +291,22 @@ final class Palco extends View {
     }
 
     private void desenhaCapa(Canvas k, App a) {
-        float lw = larguraCapa() * u, lh = ALTURA * u, x = (a.x.x + borda.x) * u, y = (a.y.x - rola.x) * u, f = a.foco.x;
-        float alfa = Math.max(0, Math.min(1, (y / u + 6) / 60));                 // some antes de chegar no relogio
-        if (alfa <= 0 || y > h + lh) return;
-        boolean levado = movendo && a == atual();
-        float e = 1 + CRESCE * f + (levado ? .04f : 0), dw = lw * (e - 1) / 2, dh = lh * (e - 1) / 2;
+        float lw = larguraCapa() * u, lh = ALTURA * u, x = (a.x.x + borda.x - rola.x) * u, y = a.y.x * u, f = a.foco.x;
+        if (x > w + lw * .2f || x + lw * 1.2f < 0) return;
+        float e = 1 + CRESCE * f, dw = lw * (e - 1) / 2, dh = lh * (e - 1) / 2;
         if (f > .01f) {
             float s = sombraFolga;
-            forma.setColor(Color.BLACK); forma.setAlpha(Math.round(200 * f * alfa));
+            forma.setColor(Color.BLACK); forma.setAlpha(Math.round(200 * f));
             q.set(x - dw - s, y - dh - s + 9 * u * f, x + lw + dw + s, y + lh + dh + s + 9 * u * f);
             k.drawBitmap(sombra, null, q, forma);
         }
         q.set(x - dw, y - dh, x + lw + dw, y + lh + dh);
-        float apaga = movendo && !levado ? .45f : 1;
-        if (a.capa != null) { img.setAlpha(Math.round(255 * alfa * apaga * (.86f + .14f * f))); k.drawBitmap(a.capa, null, q, img); }
-        else { forma.setColor(0xff1c1c24); forma.setAlpha(Math.round(255 * alfa)); k.drawRoundRect(q, 9 * u * e, 9 * u * e, forma); }
+        if (a.capa != null) { img.setAlpha(Math.round(255 * (.86f + .14f * f))); k.drawBitmap(a.capa, null, q, img); }
+        else { forma.setColor(0xff1c1c24); k.drawRoundRect(q, 9 * u * e, 9 * u * e, forma); }
         if (f > .01f) {
-            fio.setColor(Color.WHITE); fio.setAlpha(Math.round(240 * f * alfa)); fio.setStrokeWidth(2.4f * u);
+            fio.setColor(Color.WHITE); fio.setAlpha(Math.round(240 * f)); fio.setStrokeWidth(2.4f * u);
             float o = -2.6f * u; q.inset(o, o);
             k.drawRoundRect(q, 9 * u * e - o, 9 * u * e - o, fio);
-            float nome = a.pacote.equals(AJUSTES) ? 0 : Math.max(0, Math.min(1, rola.x / 90)) * f;   // com o destaque fora de cena, o nome aparece embaixo da capa
-            if (nome > .01f || levado) {
-                letra(15, true, Color.WHITE, Math.max(nome, levado ? f : 0) * alfa); t.setTextAlign(Paint.Align.CENTER);
-                k.drawText(levado ? "Setas mudam de lugar. OK solta." : Apps.curto(a.nome, t, lw * 1.3f), Math.max(x + lw / 2, levado ? 150 * u : 0), y + lh + dh + 21 * u, t);
-            }
         }
     }
 

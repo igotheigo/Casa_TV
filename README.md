@@ -6,7 +6,8 @@ Tela inicial leve para Android TV, feita para uma Xiaomi Mi Box S. Um app de men
 - **Fundo escuro** que muda para a cor do app.
 - **Canto:** relógio, data, clima (Open-Meteo), RAM livre e se a VM responde.
 - **Fecha os apps de verdade** depois do tempo escolhido (na hora, 5, 10, 30, 60 minutos ou nunca).
-- **Segurar OK** num app: abrir do começo, fechar agora, mudar de lugar, esconder, informações.
+- **Uma fileira só**, em ordem alfabética, com Personalizar no fim (da ponta, um toque a mais dá a volta).
+- **Segurar OK** num app: abrir do começo, fechar agora, esconder, informações.
 - **Personalizar**, no fim da lista: tempo para fechar, cidade, o que aparece no canto, apps escondidos.
 
 ## Onde fica cada coisa

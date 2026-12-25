@@ -29,7 +29,7 @@ def ok(n,c,o=''):
     if not c: print(o[-1500:])
 for col,cr in((1,0),(1,1),(0,0),(0,1)):
     o,d=roda(col,cr); ig=os.path.exists(d+'/casa.sh') and open(d+'/casa.sh').read()==CASA and open(d+'/Casa.apk','rb').read()==open(APK,'rb').read()
-    ok(f'colado={col} cr={cr}',ig and 'PRONTO: a Casa' in o and 'COPIE DAQUI' in o and not os.listdir(d+'/tmp') and not os.path.exists(d+'/stdin') and 'raw.githubusercontent.com/igotheigo/Casa_TV/' in open(d+'/curl').read() and os.path.exists(d+'/mibox/voltar-casa.sh'),o)
+    ok(f'colado={col} cr={cr}',ig and 'PRONTO: Casa' in o and 'COPIE DAQUI' in o and not os.listdir(d+'/tmp') and not os.path.exists(d+'/stdin') and 'raw.githubusercontent.com/igotheigo/Casa_TV/' in open(d+'/curl').read() and os.path.exists(d+'/mibox/voltar-casa.sh'),o)
 o,d=roda(1,0,ap='/etc/hostname'); ok('arquivo diferente do esperado',' veio diferente' in o and not os.path.exists(d+'/docker') and 'PRONTO' not in o,o)
 for c,t in((9,'Me mande esta tela'),(7,'Cole o bloco de novo'),(10,'ATENCAO: a Casa esta no lugar'),(125,'Me mande esta tela')): o,d=roda(1,0,cod=c); ok(f'codigo {c}',t in o and 'PRONTO' not in o and not os.listdir(d+'/tmp'),o)
 L=B.split('\n'); i=L.index('CASA'); o,d=roda(1,0,src='\n'.join(L[:i-9]+L[i:])); ok('colado pela metade','pela metade' in o and not os.path.exists(d+'/docker'),o)
@@ -38,10 +38,10 @@ def alvo(d): return open(d+'/mibox/voltar-casa.sh').read().split('voltar "')[1].
 W='100.99.0.7 pc igor@ windows active; direct\n'; M='100.99.0.2 mibox4 igor@ android idle\n'; MF='100.99.0.2 mibox4 igor@ android offline\n'; W2='100.99.0.4 pc2 igor@ windows idle\n'; WO='100.99.0.7 pc ana@ windows idle\n'
 def abre(*ips): return subprocess.Popen([sys.executable,'-c','import socket,sys,time\nS=[]\nfor i in sys.argv[1:]:\n  v=socket.socket();v.setsockopt(1,2,1);v.bind((i,5555));v.listen(9);S.append(v)\ntime.sleep(60)',*ips])
 x=abre('100.99.0.7'); time.sleep(.5)
-o,d=roda(1,0,ts=V+MF+W2+W); ok('box fora, vai pela ponte','ponte ate a box' in o and 'pc2' not in o and alvo(d)=='100.99.0.7' and 'PRONTO: a Casa' in o,o)
+o,d=roda(1,0,ts=V+MF+W2+W); ok('box fora, vai pela ponte','ponte ate a box' in o and 'pc2' not in o and alvo(d)=='100.99.0.7' and 'PRONTO: Casa' in o,o)
 o,d=roda(1,0,ts=V+MF+WO); ok('PC de outra pessoa nao vira ponte','nao cheguei na box' in o and alvo(d) is None,o)
 x.kill(); x=abre('100.99.0.7','100.99.0.2'); time.sleep(.5)
-o,d=roda(1,0,ts=V+W+M); ok('box direta tem preferencia',alvo(d)=='100.99.0.2' and 'PRONTO: a Casa' in o,o)
+o,d=roda(1,0,ts=V+W+M); ok('box direta tem preferencia',alvo(d)=='100.99.0.2' and 'PRONTO: Casa' in o,o)
 o,d=roda(1,0,ts=V+MF+W,direto='100.99.0.2'); ok('depois da ponte, desfazer usa o endereco da box','A VM ja fala direto' in o and alvo(d)=='100.99.0.2',o)
 x.kill()
 o,d=roda(1,0,ts=V+MF+W); ok('ponte desligada','nao cheguei na box' in o and 'PowerShell' in o and alvo(d) is None,o)

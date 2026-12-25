@@ -3,3 +3,4 @@
 -allowaccessmodification
 -repackageclasses ''
 -dontwarn **
+-keep public class br.casa.tv.BotaoHome

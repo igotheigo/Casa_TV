@@ -31,7 +31,7 @@ import java.util.Set;
 final class Apps {
     private Apps() {}
 
-    /** Lista na ordem escolhida. Reaproveita os que ja existem (velhos), com a capa pronta. */
+    /** Lista em ordem alfabetica. Reaproveita os que ja existem (velhos), com a capa pronta. */
     static List<App> lista(Context c, Prefs prefs, List<App> velhos, boolean comEscondidos) {
         PackageManager pm = c.getPackageManager();
         Map<String, App> antes = new HashMap<String, App>();
@@ -47,13 +47,11 @@ final class Apps {
             if (a == null) a = new App(p, String.valueOf(i.loadLabel(pm)), new android.content.ComponentName(p, ai.name));
             achados.put(p, a);
         }
-        List<App> l = new ArrayList<App>();
-        for (String p : prefs.ordem()) { App a = achados.remove(p); if (a != null) l.add(a); }
-        List<App> resto = new ArrayList<App>(achados.values());
-        Collections.sort(resto, new Comparator<App>() {
-            @Override public int compare(App a, App b) { return a.nome.compareToIgnoreCase(b.nome); }
+        List<App> l = new ArrayList<App>(achados.values());
+        final java.text.Collator abc = java.text.Collator.getInstance(Canto.BR);     // acento nao muda a ordem
+        Collections.sort(l, new Comparator<App>() {
+            @Override public int compare(App a, App b) { return abc.compare(a.nome.trim(), b.nome.trim()); }
         });
-        l.addAll(resto);
         return l;
     }
 

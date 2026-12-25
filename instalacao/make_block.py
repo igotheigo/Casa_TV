@@ -2,7 +2,7 @@ import subprocess,sys,hashlib
 r=lambda f:open(f).read().rstrip('\n')
 rev=sys.argv[1]; soma=hashlib.sha256(open(sys.argv[2],'rb').read()).hexdigest(); saida=sys.argv[3]
 s=r('instalar.sh').replace('@@DOCKERFILE@@',r('Dockerfile')).replace('@@CASA@@',r('casa.sh')).replace('@@REV@@',rev).replace('@@SOMA@@',soma)
-b="# Mi Box - bloco 3: instala a Casa, a tela inicial nova. Cole tudo e de Enter.\nbash <<'INSTALAR'\n"+s+"\nINSTALAR\n"
+b="# Mi Box - bloco 4: Casa 1.1 (uma fileira em ordem alfabetica) e botao Home. Cole tudo e de Enter.\nbash <<'INSTALAR'\n"+s+"\nINSTALAR\n"
 assert b.isascii(); assert '!' not in b,[l for l in b.split('\n') if '!' in l]; assert '\t' not in b and '\r' not in b
 L=b.split('\n'); m=max(L,key=len)
 assert len(b)<25000 and '@@' not in b

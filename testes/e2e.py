@@ -36,9 +36,11 @@ def topo():
 def ultimo(p):
     l=[x for x in sh('logcat -d -s FALSO:I').split('\n') if f': {p} pid' in x]; m=re.search(r'pid=(\d+) n=(\d+) d=(.*)',l[-1]) if l else None; return (m[1],int(m[2]),m[3].strip()) if m else None
 def foto(n): open(f'/tmp/{n}.png','wb').write(subprocess.run([ADB,'exec-out','screencap -p'],capture_output=True).stdout)
-def abre(col):
-    """abre o app da coluna col (0 a 4) da primeira fileira"""
-    topo(); tecla(*[DIR]*col,pausa=.8); tecla(OK,pausa=0)
+def ate(p): topo(); tecla(*[DIR]*pos(p),pausa=.8)
+def pos(p):
+    """lugar do app na fileira: a mesma ordem alfabetica, contando os que o emulador traz"""
+    return LUGAR[p]
+def abre(_): ate('com.netflix.ninja'); tecla(OK,pausa=0)
 def usar(p):
     """espera o app p estar na frente e ja ter desenhado (o emulador e lento)"""
     return espera(lambda:frente()==p and (ultimo(p) or ('',))[0]==pid(p) and pid(p),60)
@@ -47,6 +49,7 @@ def ok(n,c,o=''):
     print('OK   ' if c else 'FALHA',n,'' if c else o,flush=True)
     if not c: F.append(n)
 N,J,S='com.netflix.ninja','org.jellyfin.androidtv','com.spotify.tv.android'; T='com.tailscale.ipn'
+LUGAR={'com.alphainventor.filemanager':0,J:1,'com.megaflixtv':2,'com.mercadolibre.android.mplay_tv':3,'com.internet.tvbrowser':4,N:5}
 ABRE='am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n %s/.Tela'
 def grupo_fechar():
     for p in (N,J,T,'com.retroarch','com.megaflixtv'): sh(f'am force-stop {p}')
@@ -58,24 +61,18 @@ def grupo_fechar():
     sh(ABRE%'com.retroarch'); usar('com.retroarch'); ok('aberto por fora',bool(pid('com.retroarch'))); casa(); ok('aberto por fora tambem fecha',espera(lambda:not pid('com.retroarch'),40))
     pref(fechar=10); abre(0); usar(N); time.sleep(2); tecla(DIR,DIR); a=ultimo(N); casa(); time.sleep(5); ok('10 min: continua aberto',pid(N)==a[0],(pid(N),a)); foto('e2')
     abre(0); usar(N); time.sleep(3); tecla(DIR); b=ultimo(N); ok('10 min: volta de onde parou',b and b[0]==a[0] and b[1]==3,(a,b)); casa()
-    topo(); longa(OK); tecla(BAIXO); foto('e3'); tecla(OK); ok('Fechar agora, pelo painel',espera(lambda:not pid(N),15))
+    ate(N); longa(OK); tecla(BAIXO); foto('e3'); tecla(OK); ok('Fechar agora, pelo painel',espera(lambda:not pid(N),15))
     pref(fechar=1); abre(0); usar(N); p=pid(N); casa(); sh(ABRE%'com.megaflixtv'); usar('com.megaflixtv'); time.sleep(25); ok('1 min: antes da hora, aberto',pid(N)==p); ok('1 min: fecha com outro app na frente',espera(lambda:not pid(N),75)); ok('o da frente nao fecha',bool(pid('com.megaflixtv')))
     pref(fechar=-1); abre(0); usar(N); p=pid(N); casa(); time.sleep(8); ok('nunca: fica aberto',pid(N)==p)
 def grupo_destaque():
     pref(fechar=10); sh('logcat -c'); sh(ABRE%J); usar(J); time.sleep(3); casa(); time.sleep(3)
-    topo(); tecla(DIR,DIR); time.sleep(4); tecla(CIMA); time.sleep(1); foto('e4'); tecla(OK,pausa=0); time.sleep(8); u=ultimo(J); ok('Continuar abre o episodio',u and u[2]=='filme://continuar',u)
+    ate(J); time.sleep(4); tecla(CIMA); time.sleep(1); foto('e4'); tecla(OK,pausa=0); time.sleep(8); u=ultimo(J); ok('Continuar abre o episodio',u and u[2]=='filme://continuar',u)
     casa(); tecla(CIMA,DIR,DIR); time.sleep(4); foto('e5'); tecla(OK,pausa=0); time.sleep(8); u=ultimo(J); ok('segundo recomendado',u and u[2]=='filme://1',u); casa()
 def grupo_ordem():
-    pref(ordem=None,escondidos=None,fechar=10)
-    for p in ('com.netflix.ninja',J):                         # fecha antes, para o painel ter sempre as mesmas linhas
-        topo(); tecla(*[DIR]*(0 if p==N else 2)); longa(OK); foto('e6')
-        if p==N or True:
-            if pid(p): tecla(BAIXO,OK); espera(lambda:not pid(p),15)
-            else: tecla(VOLTA)
-    topo(); longa(OK); tecla(BAIXO,BAIXO); foto('e6'); tecla(OK); tecla(DIR,DIR); foto('e7'); tecla(OK); o=(lepref('ordem') or '').split(','); ok('mudou de lugar',o[1:3]==[J,N],o[:4])
-    topo(); tecla(DIR); longa(OK); tecla(BAIXO,BAIXO,BAIXO); foto('e8'); tecla(OK); time.sleep(5); foto('e9'); s=sh(f'run-as {C} cat shared_prefs/casa.xml'); ok('escondeu',J in s.split('escondidos')[-1] if 'escondidos' in s else False,s[-300:])
-    x=lepref('ordem'); topo(); tecla(DIR); longa(OK); tecla(BAIXO,BAIXO,OK); tecla(DIR); foto('eb'); tecla(VOLTA); ok('Voltar desiste da mudanca',lepref('ordem')==x and 'youtube' not in (sh(f'run-as {C} cat shared_prefs/casa.xml').split('escondidos')+[''])[1],lepref('ordem')); foto('ea')
-    pref(escondidos=None,ordem=None)
+    pref(escondidos=None,fechar=10); ate(J)
+    if pid(J): longa(OK); tecla(BAIXO,OK); espera(lambda:not pid(J),15); ate(J)
+    longa(OK); tecla(BAIXO,BAIXO); foto('e8'); tecla(OK); time.sleep(5); foto('e9'); s=sh(f'run-as {C} cat shared_prefs/casa.xml'); ok('escondeu',J in s.split('escondidos')[-1] if 'escondidos' in s else False,s[-300:])
+    pref(escondidos=None); topo(); tecla(ESQ); time.sleep(4); foto('ea'); tecla(OK); time.sleep(2); foto('eb'); tecla(VOLTA,DIR); time.sleep(3); foto('ec'); tecla(DIR,OK); ok('volta completa: depois do ultimo vem o primeiro',usar(J),frente()); casa()
 def grupo_queda():
     pref(quedas=None,quedaEm=None); p=pid(C); sh(f'am crash {C}'); time.sleep(12); casa(); ok('1a queda: volta normal',lepref('quedas')=='1' and pid(C)!=p,lepref('quedas')); foto('q1')
     sh(f'am crash {C}'); time.sleep(12); casa(); time.sleep(3); foto('q2'); d=sh('dumpsys activity top | grep -A400 "ACTIVITY br.casa.tv"'); ok('2a queda: modo simples','ListView' in d,d[-300:])

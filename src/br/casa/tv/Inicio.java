@@ -46,7 +46,6 @@ public final class Inicio extends Activity {
     private boolean naTela, parou, simples, okLongo;
     private int pedido;
     private long vitrineLida;
-    private List<String> ordemAntes;
 
     // ---------- vida ----------
     @Override protected void onCreate(Bundle b) {
@@ -96,7 +95,6 @@ public final class Inicio extends Activity {
         naTela = false;
         ui.removeCallbacks(medir);
         fundo.removeCallbacks(rede);
-        soltarMover(false);
     }
 
     @Override protected void onStop() {
@@ -123,7 +121,7 @@ public final class Inicio extends Activity {
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         if (simples || parou) return;
-        palco.fechar(); soltarMover(false);
+        palco.fechar();
         palco.noDestaque = false; palco.foco = 0; palco.mirar(); mostrarAtual(true);
     }
 
@@ -293,7 +291,7 @@ public final class Inicio extends Activity {
         boolean baixo = e.getAction() == KeyEvent.ACTION_DOWN;
         if (ok) {
             if (baixo && e.getRepeatCount() == 0) okLongo = false;
-            if (baixo && e.isLongPress() && !okLongo && !palco.painelAberto() && !palco.movendo) { okLongo = true; opcoes(); }
+            if (baixo && e.isLongPress() && !okLongo && !palco.painelAberto()) { okLongo = true; opcoes(); }
             if (!baixo && !okLongo && !e.isCanceled()) apertouOk();
             return true;
         }
@@ -318,7 +316,7 @@ public final class Inicio extends Activity {
             else if (dx < 0) fecharPainel();
             return;
         }
-        int n = palco.apps.size(), f = palco.foco, c = f % Palco.COLUNAS;
+        int n = palco.apps.size(), f = palco.foco;
         if (palco.noDestaque) {
             if (dy > 0) { palco.noDestaque = false; palco.mirar(); }
             else if (dx != 0) {
@@ -328,28 +326,15 @@ public final class Inicio extends Activity {
             }
             return;
         }
-        int novo = f;
-        if (dx != 0) {
-            if ((dx < 0 && c == 0) || (dx > 0 && (c == Palco.COLUNAS - 1 || f == n - 1))) { if (repeticao == 0) palco.bater(dx); return; }
-            novo = f + dx;
-        } else if (dy < 0) {
-            if (f < Palco.COLUNAS) {
-                if (!palco.movendo && palco.cena != null && palco.cena.item != null && repeticao == 0) { palco.noDestaque = true; palco.mirar(); }
-                return;
-            }
-            novo = f - Palco.COLUNAS;
-        } else {
-            if (f / Palco.COLUNAS == (n - 1) / Palco.COLUNAS) return;
-            novo = Math.min(n - 1, f + Palco.COLUNAS);
-        }
-        if (palco.movendo) {
-            if (novo >= n - 1) novo = n - 2;                                  // "Personalizar" fica sempre no fim
-            if (novo == f) return;
-            App a = palco.apps.remove(f);
-            palco.apps.add(novo, a);
-            palco.foco = novo;
-            palco.arrumar(true);
+        if (dy > 0) return;
+        if (dy < 0) {
+            if (palco.cena != null && palco.cena.item != null && repeticao == 0) { palco.noDestaque = true; palco.mirar(); }
             return;
+        }
+        int novo = f + dx;
+        if (novo < 0 || novo >= n) {
+            if (repeticao > 0) return;                                        // segurando a seta, para na ponta; um toque a mais da a volta
+            novo = novo < 0 ? n - 1 : 0;
         }
         palco.foco = novo;
         palco.mirar();
@@ -359,7 +344,6 @@ public final class Inicio extends Activity {
     private void apertouOk() {
         if (palco.apps.isEmpty()) return;
         if (palco.painelAberto()) { palco.painel.linhas.get(palco.painel.foco).acao.vai(); return; }
-        if (palco.movendo) { soltarMover(true); return; }
         App a = palco.atual();
         if (a.pacote.equals(Palco.AJUSTES)) { personalizar(0); return; }
         if (palco.noDestaque && palco.cena != null && palco.cena.item != null) { abrirItem(a, palco.cena.item); return; }
@@ -368,9 +352,8 @@ public final class Inicio extends Activity {
 
     private void voltarTecla() {
         if (palco.painelAberto()) { fecharPainel(); return; }
-        if (palco.movendo) { soltarMover(false); return; }
         if (palco.noDestaque) { palco.noDestaque = false; palco.mirar(); return; }
-        if (palco.foco != 0) { palco.foco = palco.foco >= Palco.COLUNAS ? palco.foco % Palco.COLUNAS : 0; palco.mirar(); mostrarAtual(false); }
+        if (palco.foco != 0) { palco.foco = 0; palco.mirar(); mostrarAtual(false); }
     }
 
     private void fecharPainel() {
@@ -417,11 +400,6 @@ public final class Inicio extends Activity {
                 prefs.p.edit().putBoolean("manter:" + a.pacote, !prefs.nuncaFecha(a.pacote)).apply(); int f = palco.painel.foco; opcoes(); palco.linha(f); limpeza.run();
             } });
         }
-        p.mais("Mudar de lugar", null, new Painel.Acao() { @Override public void vai() {
-            palco.fechar(); palco.noDestaque = false; palco.movendo = true;
-            ordemAntes = new ArrayList<String>(); for (App x : palco.apps) ordemAntes.add(x.pacote);
-            palco.mirar();
-        } });
         p.mais("Esconder", null, new Painel.Acao() { @Override public void vai() { palco.fechar(); prefs.esconder(a.pacote, true); carregarApps(false); } });
         p.mais("Informa\u00e7\u00f5es do app", null, new Painel.Acao() { @Override public void vai() {
             palco.fechar(); abrirTela(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pacote)));
@@ -440,7 +418,7 @@ public final class Inicio extends Activity {
     private static String tempo(int m) { return m < 0 ? "Nunca" : m == 0 ? "Na hora" : m == 60 ? "Ap\u00f3s 1 hora" : "Ap\u00f3s " + m + " min"; }
 
     private void personalizar(int foco) {
-        Painel p = new Painel("Personalizar", "Casa 1.0");
+        Painel p = new Painel("Personalizar", "Casa 1.1");
         p.mais("Fechar os apps", tempo(prefs.fecharApos()), new Painel.Acao() { @Override public void vai() {
             int i = 0;
             while (i < TEMPOS.length - 1 && TEMPOS[i] != prefs.fecharApos()) i++;
@@ -491,24 +469,6 @@ public final class Inicio extends Activity {
             if (escondidosAqui().isEmpty()) personalizar(0); else escondidos();
         } });
         palco.abrir(p);
-    }
-
-    private void soltarMover(boolean guarda) {
-        if (!palco.movendo) return;
-        palco.movendo = false;
-        if (guarda) {
-            List<String> o = new ArrayList<String>();
-            for (App a : palco.apps) if (!a.pacote.equals(Palco.AJUSTES)) o.add(a.pacote);
-            for (String x : prefs.ordem()) if (!o.contains(x)) o.add(x);          // os escondidos nao perdem o lugar na lista
-            prefs.ordem(o);
-        } else {
-            App a = palco.atual();
-            List<App> l = new ArrayList<App>();
-            for (String x : ordemAntes) { int i = achar(x); if (i >= 0) l.add(palco.apps.get(i)); }
-            palco.apps = l; palco.foco = achar(a.pacote);
-            palco.arrumar(true);
-        }
-        palco.mirar();
     }
 
     @Override protected void onActivityResult(int pede, int r, Intent d) {

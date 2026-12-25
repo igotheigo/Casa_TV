@@ -70,7 +70,8 @@ docker run --rm --init --network host -e MODELO="${MIBOX_MODELO:-MIBOX4}" -v "$B
 VOLTAR
 if grep -q 'casa.sh voltar "1' "$BASE/voltar-casa.sh" && bash -n "$BASE/voltar-casa.sh"; then :; else
   echo "ERRO: nao consegui gravar o comando de desfazer. Nada foi feito na box."; exit 1; fi
-docker run --rm --init --network host -e MODELO="${MIBOX_MODELO:-MIBOX4}" -e CALMA="${MIBOX_CALMA:-10}" -e VOLTA="${MIBOX_VOLTA:-300}" -v "$BASE/chave":/root/.android -v "$TMP/p":/p:ro \
+docker run --rm --init --network host -e MODELO="${MIBOX_MODELO:-MIBOX4}" -e CALMA="${MIBOX_CALMA:-10}" -e TEMPO="${MIBOX_TEMPO:-40}" -e VOLTA="${MIBOX_VOLTA:-300}" \
+  -v "$BASE/chave":/root/.android -v "$TMP/p":/p:ro \
   -v "$BASE/estado":/estado -v "$TMP/saida":/saida "$IMG" bash /p/casa.sh instalar "$IP" "${MIBOX_ESPERA:-180}" < /dev/null
 COD=$?
 # se entrou pela ponte e a box ja responde direto, o comando de desfazer passa a usar o endereco dela
@@ -88,7 +89,7 @@ if [ -s "$TMP/saida/relatorio.txt" ]; then
 fi
 echo
 case "$COD" in
-  0) echo "PRONTO: a Casa e a sua tela inicial agora." ;;
+  0) echo "PRONTO: Casa atualizada, com o botao Home funcionando." ;;
   10) echo "ATENCAO: a Casa esta no lugar, mas faltou algo (veja Faltou e Reinicio, acima). Me mande esta tela." ;;
   11) echo "ATENCAO: a Casa esta no lugar, mas a box nao respondeu depois de reiniciar. Me mande esta tela." ;;
   7) echo "ATENCAO: a box parou de responder. Cole o bloco de novo." ;;
