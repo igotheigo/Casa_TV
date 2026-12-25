@@ -1,0 +1,44 @@
+# Ponte ate a Mi Box - cole no PowerShell aberto como ADMINISTRADOR, no PC de casa, e de Enter.
+& {
+  $VM = '100.80.17.50'; $porta = 5555; $regra = 'Ponte Mi Box'
+  Write-Host '== Ponte ate a Mi Box =='
+  $eu = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+  if (-not $eu.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Write-Host 'ERRO: feche e abra o PowerShell como administrador, e cole de novo. Nada foi feito.' -ForegroundColor Red; return }
+  $ts = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -match '^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.' } |
+    Select-Object -First 1 -ExpandProperty IPAddress
+  if (-not $ts) { Write-Host 'ERRO: o Tailscale deste PC nao esta conectado. Conecte e cole de novo. Nada foi feito.' -ForegroundColor Red; return }
+  $meus = @(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { $_.IPv4Address.IPAddress } | Where-Object { $_ -ne $ts })
+  if ($meus.Count -eq 0) { Write-Host 'ERRO: nao achei a rede de casa neste PC. Nada foi feito.' -ForegroundColor Red; return }
+  Write-Host "PC: $($meus -join ', ')  Tailscale: $ts"
+  Write-Host 'Procurando a box na rede de casa (uns 10 segundos)...'
+  $achadas = @()
+  foreach ($volta in 1..2) {
+    $testes = foreach ($m in $meus) { $rede = $m -replace '\.\d+$', ''
+      foreach ($n in 1..254) { $ip = "$rede.$n"; if ($meus -notcontains $ip) {
+        $c = New-Object Net.Sockets.TcpClient; [pscustomobject]@{ IP = $ip; C = $c; T = $c.ConnectAsync($ip, $porta) } } } }
+    Start-Sleep -Seconds 5
+    $achadas = @($testes | Where-Object { $_.T.IsCompleted -and -not $_.T.IsFaulted -and $_.C.Connected } | ForEach-Object { $_.IP } | Select-Object -Unique)
+    $testes | ForEach-Object { try { $_.C.Close() } catch { } }
+    if ($achadas.Count -gt 0) { break }
+  }
+  if ($achadas.Count -eq 0) {
+    Write-Host 'ERRO: nenhum aparelho da rede esta com a depuracao aberta. A box esta ligada? Nada foi feito.' -ForegroundColor Red; return }
+  if ($achadas.Count -gt 1) {
+    Write-Host "ERRO: achei mais de um: $($achadas -join ', '). Me mande esta tela que eu digo qual e. Nada foi feito." -ForegroundColor Red; return }
+  $box = $achadas[0]
+  Write-Host "Box encontrada: $box"
+  Start-Service iphlpsvc -ErrorAction SilentlyContinue
+  netsh interface portproxy delete v4tov4 listenaddress=$ts listenport=$porta | Out-Null
+  netsh interface portproxy add v4tov4 listenaddress=$ts listenport=$porta connectaddress=$box connectport=$porta | Out-Null
+  Remove-NetFirewallRule -DisplayName $regra -ErrorAction SilentlyContinue
+  New-NetFirewallRule -DisplayName $regra -Direction Inbound -Action Allow -Protocol TCP -LocalPort $porta -RemoteAddress $VM | Out-Null
+  Start-Sleep -Seconds 2
+  $t = New-Object Net.Sockets.TcpClient; $ok = $false
+  try { $ok = $t.ConnectAsync($ts, $porta).Wait(6000) -and $t.Connected } catch { }
+  $t.Close()
+  if ($ok) { Write-Host 'PRONTO: ponte ligada. Agora cole o bloco da Mi Box no terminal da VM.' -ForegroundColor Green }
+  else { Write-Host 'ATENCAO: criei a ponte, mas ela nao respondeu. Me mande esta tela.' -ForegroundColor Yellow }
+  Write-Host 'Para desligar a ponte depois, cole esta linha aqui:'
+  Write-Host "netsh interface portproxy delete v4tov4 listenaddress=$ts listenport=$porta; Remove-NetFirewallRule -DisplayName '$regra'"
+}

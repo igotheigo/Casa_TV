@@ -48,6 +48,8 @@ ate_que() {
   for _ in $(seq 1 "$1"); do if [ "$($2)" = "$3" ]; then return 0; fi; sleep 1; done
   return 1
 }
+tun() { box 'ip -4 addr' | awk '$1=="inet" && $2 ~ /^100[.]/ {split($2,p,"/"); print p[1]; exit}'; }
+tem_tun() { if [ -n "$(tun)" ]; then echo sim; else echo nao; fi; }
 anota() { if grep -qxF "$1" "$S/desligados.txt" 2> /dev/null; then :; else echo "$1" >> "$S/desligados.txt"; fi; }
 risca() { if [ -f "$S/desligados.txt" ]; then grep -vxF "$1" "$S/desligados.txt" > "$W/resta"; cat "$W/resta" > "$S/desligados.txt"; fi; }
 velha_volta() {
@@ -132,14 +134,14 @@ box 'for k in 22 22 22 22 20 21 21 20 22 19 19 21 21 21; do input keyevent $k; d
 sleep 2
 box "dumpsys gfxinfo $CASA" > "$W/gfx"
 box 'input keyevent 3' > /dev/null
-box "dumpsys meminfo $CASA" > "$W/mem"
+T=90 box "dumpsys meminfo $CASA" > "$W/mem"
 box 'cat /proc/meminfo' > "$W/ram"
 SP=com.spotify.tv.android
 box "dumpsys activity processes $SP" > "$W/sp1"
 box "dumpsys activity services $SP" > "$W/sp2"
 {
 MB=$(awk '/TOTAL PSS:/{print int($3/1024+.5); exit} /^ *TOTAL +[0-9]/{print int($2/1024+.5); exit}' "$W/mem")
-echo "Casa: $(box "dumpsys package $CASA" | awk -F= '/versionName/{print $2; exit}'), $MB MB de RAM"
+echo "Casa: $(box "dumpsys package $CASA" | awk -F= '/versionName/{print $2; exit}'), ${MB:-?} MB de RAM"
 echo "RAM livre: $(awk '/MemAvailable/{print int($2/1024)}' "$W/ram") MB"
 echo "Animacao: $(grep -E 'Total frames|Janky frames:|(50|90|95)th percentile:' "$W/gfx" | head -5 | tr -s ' ' | tr '\n' ';')"
 box 'logcat -d -s Casa:I' | grep 'destaques:' | tail -1 | sed 's/.*Casa *: //'
@@ -149,5 +151,32 @@ grep -E 'oom adj:|curProcState=|ForegroundServices=|cached=' "$W/sp1" | head -5 
 grep -A1 -E 'Proc # *[0-9]+: .*com.spotify' "$W/sp1" | head -3 | tr -s ' '
 awk '/ServiceRecord\{/ {s=index($0, "com.spotify")>0} s && /ServiceRecord\{|isForeground=|startRequested=|ConnectionRecord/' "$W/sp2" | tr -s ' ' | cut -c1-150 | sort -u | head -12
 } > /saida/relatorio.txt
+if tem todos "$TAIL" && [ "$(tem_tun)" = nao ]; then
+  echo "O Tailscale da box esta desligado. Reiniciando a box para ele ligar sozinho (ate 5 minutos)..."
+  sleep 3
+  timeout 30 adb -s "$D" reboot > /dev/null 2>&1 < /dev/null
+  sleep 25
+  INI=$SECONDS; VOLTOU=0
+  while [ $((SECONDS-INI)) -lt "${VOLTA:-300}" ]; do
+    religa
+    if [ "$(estado)" = device ] && [ "$(T=10 box 'getprop sys.boot_completed')" = 1 ]; then VOLTOU=1; break; fi
+    sleep 5
+  done
+  if [ "$VOLTOU" = 0 ]; then
+    echo "Reinicio: a box nao voltou a responder a tempo" >> /saida/relatorio.txt; exit 11; fi
+  R="nao"
+  if ate_que 60 tela "$CASA"; then R=sim; fi
+  echo "Reinicio: Casa abriu sozinha: $R" >> /saida/relatorio.txt
+  R=sim
+  if ate_que 45 tem_tun sim; then :; else
+    R="so depois de abrir o app"
+    box "am start -n $TAIL/$(box "cmd package resolve-activity --brief -c android.intent.category.LEANBACK_LAUNCHER $TAIL" | awk -F/ 'NF==2{print $2}' | tail -1)" > /dev/null
+    if ate_que 30 tem_tun sim; then :; else R=nao; fi
+    box 'input keyevent 3' > /dev/null
+  fi
+  echo "Reinicio: Tailscale ligou: $R" >> /saida/relatorio.txt
+  if [ "$R" = nao ]; then AVISO="$AVISO tailscale"; fi
+fi
+tun > "$S/ip-direto.txt"
 if [ -n "$AVISO" ]; then exit 10; fi
 exit 0

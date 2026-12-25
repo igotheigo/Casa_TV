@@ -22,34 +22,37 @@ if tail -1 "$TMP/p/casa.sh" | grep -q '^exit 0$' && bash -n "$TMP/p/casa.sh"; th
   echo "ERRO: o bloco foi colado pela metade. Copie tudo e cole de novo. Nada foi feito."; exit 1; fi
 if timeout 20 tailscale status > "$TMP/ts.txt" 2> /dev/null < /dev/null; then :; else
   echo "ERRO: 'tailscale status' falhou. Nada foi feito."; exit 1; fi
-# aparelhos Android da mesma conta desta VM (a 1a linha do status e a propria VM)
+# aparelhos da mesma conta desta VM (a 1a linha do status e a propria VM). Um PC com Windows pode ser a ponte ate a box.
 awk '$1 ~ /^100[.][0-9.]+$/ {
   if (++n==1) { u=$3; next }
-  if ($4=="android") print $1, $2, ((u ~ /@/ && $3 ~ /@/ && ($3==u)==0) ? "outra" : ($0 ~ /offline/) ? "desligado" : "ligado") }' "$TMP/ts.txt" > "$TMP/android.txt"
-if [ -n "$IP_FIXO" ]; then echo "$IP_FIXO escolhido ligado" > "$TMP/android.txt"; fi
-if [ -s "$TMP/android.txt" ]; then :; else
-  echo "ERRO: nao achei nenhum Android no seu Tailscale. Abra o Tailscale na TV e conecte. Nada foi feito."; exit 1; fi
-: > "$TMP/abertos.txt"
+  if ($4=="android" || $4=="windows")
+    print $1, $2, ((u ~ /@/ && $3 ~ /@/ && ($3==u)==0) ? "outra" : ($0 ~ /offline/) ? "desligado" : "ligado"), $4 }' "$TMP/ts.txt" > "$TMP/aparelhos.txt"
+if [ -n "$IP_FIXO" ]; then echo "$IP_FIXO escolhido ligado android" > "$TMP/aparelhos.txt"; fi
+aberta() { timeout 8 bash -c "exec 3<>/dev/tcp/$1/5555" 2> /dev/null < /dev/null; }
+: > "$TMP/abertos.txt"; : > "$TMP/pontes.txt"
 echo "Procurando a box no Tailscale:"
-while read -r I NOME ST; do
-  if [ "$ST" = ligado ] && timeout 8 bash -c "exec 3<>/dev/tcp/$I/5555" 2> /dev/null < /dev/null; then
+while read -r I NOME ST TIPO; do
+  if [ "$TIPO" = windows ]; then
+    if [ "$ST" = ligado ] && aberta "$I"; then echo "  $NOME ($I): ponte ate a box"; echo "$I $NOME" >> "$TMP/pontes.txt"; fi
+  elif [ "$ST" = ligado ] && aberta "$I"; then
     echo "  $NOME ($I): depuracao ligada"; echo "$I $NOME" >> "$TMP/abertos.txt"
   elif [ "$ST" = ligado ]; then echo "  $NOME ($I): sem depuracao"
   elif [ "$ST" = outra ]; then echo "  $NOME ($I): de outra conta do Tailscale, nao mexo"
   else echo "  $NOME ($I): fora do Tailscale agora"; fi
-done < "$TMP/android.txt"
+done < "$TMP/aparelhos.txt"
+if [ -s "$TMP/abertos.txt" ]; then :; else cp "$TMP/pontes.txt" "$TMP/abertos.txt"; fi
 N=$(awk 'END{print NR}' "$TMP/abertos.txt")
 if [ "$N" -gt 1 ]; then
   grep -iE 'mi-?box|tv|oneday' "$TMP/abertos.txt" > "$TMP/f.txt"
   if [ "$(awk 'END{print NR}' "$TMP/f.txt")" = 1 ]; then cp "$TMP/f.txt" "$TMP/abertos.txt"; N=1; fi
 fi
 if [ "$N" = 0 ]; then
-  echo "ERRO: nenhum deles esta com a depuracao aberta. Na TV confira:"
-  echo "  1. Tailscale aberto e conectado"
-  echo "  2. Configuracoes, Preferencias do dispositivo, Opcoes do desenvolvedor: Depuracao USB ligada"
+  echo "ERRO: nao cheguei na box. Confira uma destas duas:"
+  echo "  - na TV: Tailscale conectado e Depuracao USB ligada (Configuracoes, Preferencias do dispositivo, Opcoes do desenvolvedor)"
+  echo "  - ou, de longe: a ponte ligada no PC de casa (bloco do PowerShell)"
   echo "Depois cole o bloco de novo. Nada foi feito."; exit 1
 fi
-if [ "$N" -gt 1 ]; then echo "ERRO: ha mais de um aparelho com depuracao. Me mande esta lista que eu escolho o certo. Nada foi feito."; exit 1; fi
+if [ "$N" -gt 1 ]; then echo "ERRO: ha mais de um aparelho com a porta aberta. Me mande esta lista que eu escolho o certo. Nada foi feito."; exit 1; fi
 IP=$(awk '{print $1}' "$TMP/abertos.txt")
 if curl -fsSL --max-time 120 -o "$TMP/p/Casa.apk" "$URL" < /dev/null && [ "$(sha256sum < "$TMP/p/Casa.apk" | awk '{print $1}')" = "$SOMA" ]; then :; else
   echo "ERRO: nao consegui baixar a Casa do GitHub (ou veio diferente). Nada foi feito na box."; exit 1; fi
@@ -67,9 +70,14 @@ docker run --rm --init --network host -e MODELO="${MIBOX_MODELO:-MIBOX4}" -v "$B
 VOLTAR
 if grep -q 'casa.sh voltar "1' "$BASE/voltar-casa.sh" && bash -n "$BASE/voltar-casa.sh"; then :; else
   echo "ERRO: nao consegui gravar o comando de desfazer. Nada foi feito na box."; exit 1; fi
-docker run --rm --init --network host -e MODELO="${MIBOX_MODELO:-MIBOX4}" -e CALMA="${MIBOX_CALMA:-10}" -v "$BASE/chave":/root/.android -v "$TMP/p":/p:ro \
+docker run --rm --init --network host -e MODELO="${MIBOX_MODELO:-MIBOX4}" -e CALMA="${MIBOX_CALMA:-10}" -e VOLTA="${MIBOX_VOLTA:-300}" -v "$BASE/chave":/root/.android -v "$TMP/p":/p:ro \
   -v "$BASE/estado":/estado -v "$TMP/saida":/saida "$IMG" bash /p/casa.sh instalar "$IP" "${MIBOX_ESPERA:-180}" < /dev/null
 COD=$?
+# se entrou pela ponte e a box ja responde direto, o comando de desfazer passa a usar o endereco dela
+DIR=$(cat "$BASE/estado/ip-direto.txt" 2> /dev/null)
+if [ -n "$DIR" ] && [ "$DIR" = "$IP" ]; then :; elif [ -n "$DIR" ] && aberta "$DIR"; then
+  sed -i "s/casa.sh voltar \"$IP\"/casa.sh voltar \"$DIR\"/" "$BASE/voltar-casa.sh"; echo "A VM ja fala direto com a box ($DIR). A ponte do PC pode ser desligada."
+fi
 if [ -s "$TMP/saida/queda.txt" ]; then echo "[O que deu errado]"; tail -15 "$TMP/saida/queda.txt" | cut -c1-160; fi
 if [ -s "$TMP/saida/relatorio.txt" ]; then
   cp "$TMP/saida/relatorio.txt" "$BASE/casa-$(date +%Y%m%d-%H%M%S).txt"
@@ -81,11 +89,12 @@ fi
 echo
 case "$COD" in
   0) echo "PRONTO: a Casa e a sua tela inicial agora." ;;
-  10) echo "ATENCAO: a Casa esta no lugar, mas faltou uma permissao (veja Faltou, acima). Me mande esta tela." ;;
+  10) echo "ATENCAO: a Casa esta no lugar, mas faltou algo (veja Faltou e Reinicio, acima). Me mande esta tela." ;;
+  11) echo "ATENCAO: a Casa esta no lugar, mas a box nao respondeu depois de reiniciar. Me mande esta tela." ;;
   7) echo "ATENCAO: a box parou de responder. Cole o bloco de novo." ;;
   *) echo "Me mande esta tela." ;;
 esac
-if [ "$COD" = 0 ] || [ "$COD" = 10 ]; then
+if [ "$COD" = 0 ] || [ "$COD" = 10 ] || [ "$COD" = 11 ]; then
   echo "Para desfazer (volta a tela original): bash $BASE/voltar-casa.sh"; exit 0; fi
 if [ "$COD" = 9 ]; then echo "Comando de desfazer: bash $BASE/voltar-casa.sh"; fi
 exit 1
