@@ -99,7 +99,8 @@ if [ -n "$P1" ] && [ "$(box "pidof $CASA")" = "$P1" ] && ate_que 20 tela "$CASA"
   box 'logcat -b crash -d -t 30' > /saida/queda.txt
   if tem ligados "$VELHA"; then box "pm uninstall $CASA" > /dev/null; box 'input keyevent 3' > /dev/null
     echo "ERRO: a Casa nao ficou de pe. Tirei ela; a tela inicial continua a original."
-  else echo "ERRO: a versao nova da Casa nao ficou de pe. Me mande esta tela."; fi
+  elif velha_volta; then echo "ERRO: a versao nova da Casa nao ficou de pe. Religuei a tela inicial original."
+  else echo "ERRO: a versao nova da Casa nao ficou de pe e a original nao voltou. Rode o comando de desfazer."; fi
   exit 9
 fi
 

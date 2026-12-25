@@ -87,4 +87,5 @@ case "$COD" in
 esac
 if [ "$COD" = 0 ] || [ "$COD" = 10 ]; then
   echo "Para desfazer (volta a tela original): bash $BASE/voltar-casa.sh"; exit 0; fi
+if [ "$COD" = 9 ]; then echo "Comando de desfazer: bash $BASE/voltar-casa.sh"; fi
 exit 1
